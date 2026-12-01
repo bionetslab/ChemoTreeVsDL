@@ -11,7 +11,7 @@ from sklearn.model_selection import GridSearchCV, StratifiedGroupKFold
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import classification_report
 from config.constants import RANDOM_SEED
-from training.ml.ml_factory import MLModelFactory
+from training.ml.ml_factory import MLModelFactory, remove_class_weights
 from training.ml.ml_evaluator import Loss
 import json
 from pathlib import Path
@@ -23,7 +23,7 @@ class MLTrainer:
     """Handles ML model training logic."""
     
     def __init__(self, model_type: str, feature_combination_method: str, 
-                 grid_search: bool, results_path: str, cohort: str = None, logger=None):
+                 grid_search: bool, results_path: str, cohort: str = None, logger=None, risk: bool = False):
         self.logger = logger
         self.log = logger.write if logger is not None else print
         self.model_type = model_type
@@ -31,6 +31,7 @@ class MLTrainer:
         self.grid_search = grid_search
         self.results_path = results_path
         self.cohort = cohort
+        self.risk = risk
         self.tm_dict = []  # one row per fold: train/inference time [s] and peak memory [MiB]
         self.loss = Loss('cpu', True, True, True, True, True, True, True, True, True, True, True)
     
@@ -100,7 +101,8 @@ class MLTrainer:
             self.grid_search, 
             str(self._fold_dir(fold)),
             self.cohort,
-            logger=self.logger
+            logger=self.logger,
+            risk=self.risk
         )
     
     def _train_with_grid_search(self, model, X_train, Y_train, subj_ids_train, fold):
@@ -110,6 +112,8 @@ class MLTrainer:
         # Get parameter grid
         model_config = MLModelFactory.get_model_config(self.model_type)
         param_grid = model_config.get("grid_search", {})
+        if self.risk:
+            param_grid = remove_class_weights(param_grid, grid=True)
         self.log(f"Parameter grid: {param_grid}")
         
         # Setup cross-validation with explicit random state

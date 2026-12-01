@@ -37,7 +37,8 @@ class MLTrainingPipeline:
                  days_before_discharge: int = 14,
                  prefix: str = '',
                  random_seed: int = None,
-                 action: str = 'train'):
+                 action: str = 'train',
+                 risk: bool = False):
         
         # Store configuration
         self.target_cohort = target_cohort
@@ -55,6 +56,7 @@ class MLTrainingPipeline:
         self.days_before_discharge = days_before_discharge
         self.prefix = prefix
         self.random_seed = random_seed
+        self.risk = risk
         
         # Build paths
         base = Path(self.saved_data_path)
@@ -104,7 +106,8 @@ class MLTrainingPipeline:
             grid_search=self.grid_search_boolen,
             results_path=str(self.paths.results),
             cohort=self.target_cohort,
-            logger=self.logger
+            logger=self.logger,
+            risk=self.risk
         )
 
         self.evaluator = Result_evaluation(logger=self.logger)
@@ -125,6 +128,7 @@ class MLTrainingPipeline:
             ("Temporal resolution", self.agg_interval),
             ("Feature Type", self.feat_type),
             ("Prefix", self.prefix),
+            ("Risk (no weights/resampling)", self.risk),
         ]
         lines = ["=" * 60, "MACHINE LEARNING TRAINING CONFIGURATION", "=" * 60,
                  f"{'Parameter':<30} {'Value':<30}", "-" * 60]
@@ -198,6 +202,7 @@ class MLTrainingPipeline:
             "agg_interval": self.agg_interval,
             "days_before_discharge": self.days_before_discharge,
             "num_folds": self.num_folds,
+            "risk": self.risk,
         }
 
     def _same_settings(self, results_file):
@@ -307,6 +312,8 @@ def main():
                        help='Prefix for output files')
     parser.add_argument('--split_seed', type=int, default=None,
                        help='CV split seed for multi-seed training (uses multi_seed_training/folds/<cohort>/seed_<n>)')
+    parser.add_argument('--risk', action='store_true',
+                       help='Risk mode: no class weights in the loss and no oversampling')
     parser.add_argument('--action', type=str, default='train', 
                        choices=['prepare_ml_matrices', 'train'],
                        help='Action to perform: prepare_ml_matrices or train')
@@ -314,6 +321,8 @@ def main():
     args = parser.parse_args()
     if args.prefix is None:
         args.prefix = datetime.now().strftime("%d%m%y")
+    if args.risk:
+        args.oversampling = 'none'
 
     saved_data_path = SAVED_DATA_DIR / args.dataset
 
@@ -334,7 +343,8 @@ def main():
         days_before_discharge=args.days_before_discharge,
         prefix=args.prefix,
         random_seed=args.split_seed,
-        action=args.action
+        action=args.action,
+        risk=args.risk
     )
 
     # Log the full command-line configuration and resolved paths

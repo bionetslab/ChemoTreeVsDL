@@ -10,6 +10,19 @@ import os
 from config.constants import MODEL_PARAMS, BEST_PARAMS, RANDOM_SEED
 
 
+WEIGHT_PARAMS = {'class_weight': None, 'scale_pos_weight': 1}  # neutral values (no class weighting in the loss)
+DROP_WEIGHT_PARAMS = ['auto_class_weights', 'class_weights']    # CatBoost weighting options
+
+
+def remove_class_weights(params, grid=False):
+    """Copy of params (or of a param grid) with class weighting in the loss turned off (--risk)."""
+    params = {k: v for k, v in params.items() if k not in DROP_WEIGHT_PARAMS}
+    for k, v in WEIGHT_PARAMS.items():
+        if k in params:
+            params[k] = [v] if grid else v
+    return params
+
+
 class MLModelFactory:
     """Factory class to create ML models."""
     
@@ -22,7 +35,7 @@ class MLModelFactory:
     }
     
     @classmethod
-    def create_model(cls, model_type: str, grid_search: bool = False, results_path: str = None, cohort: str = None, logger=None):
+    def create_model(cls, model_type: str, grid_search: bool = False, results_path: str = None, cohort: str = None, logger=None, risk: bool = False):
         """Create an ML model of the specified type."""
         log = logger.write if logger is not None else print
 
@@ -52,6 +65,10 @@ class MLModelFactory:
                 if cohort:
                     log(f"Best parameters not found for {model_type} on cohort {cohort}, using default parameters")
         
+        if risk:
+            params = remove_class_weights(params)
+            log(f"Risk mode: no class weights, params: {params}")
+
         # Create model with appropriate parameters
         model_class = cls.MODEL_CLASSES[model_type_lower]
 

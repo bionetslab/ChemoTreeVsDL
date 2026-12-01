@@ -38,6 +38,7 @@ class Trainer:
         self.best_val_metric = -np.inf
         self.best_val_res = None
         self.best_test_res = None
+        self.best_preds = {}
         self.step_total = 0
         self.train_losses_per_epoch = []
         self.val_losses_per_epoch = []            
@@ -120,6 +121,20 @@ class Trainer:
         # final logging and saving
         self.collect_final_results()
         self.saver.save(self.final_results)
+        self.save_outputs()
+
+    def save_outputs(self):
+        """Save test labels and probabilities of the best epoch (output_dict.pkl, as in the ML pipeline)."""
+        if self.args.cv_mode == "grid" or "test" not in self.best_preds:
+            return
+        labels, prob = self.best_preds["test"]
+        hadm = np.asarray(self.args.ids["test"])
+        assert len(hadm) == len(prob), f"{len(hadm)} test ids vs {len(prob)} predictions"
+        output_df = pd.DataFrame({"hadm_id": hadm, "Labels": labels.astype(int), "Prob": prob})
+        out = os.path.join(self.output_dir, "output_dict.pkl")
+        with open(out, "wb") as fp:
+            pickle.dump(output_df, fp)
+        self.args.logger.write(f"Test labels and probabilities saved to {out}")
 
 
     def collect_final_results(self):
@@ -258,6 +273,7 @@ class Trainer:
         else:
             self.best_model = self.model
             self.best_test_res = test_res 
+            self.best_preds = dict(getattr(self.evaluator, "last_preds", {}))
             self.tracker.update_train_total()             
                             
     def _update_best_checkpoint(self, val_res, test_res, curr_val_metric):
@@ -265,6 +281,7 @@ class Trainer:
         self.best_val_metric = curr_val_metric
         self.best_val_res = val_res
         self.best_test_res = test_res
+        self.best_preds = dict(getattr(self.evaluator, "last_preds", {}))
         self.args.logger.write('\nSaving ckpt at ' + self.model_path_best)
         torch.save(self.model.state_dict(), self.model_path_best)
         self.wait = self.args.patience

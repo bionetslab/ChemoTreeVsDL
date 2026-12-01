@@ -53,6 +53,8 @@ class EnvManager:
             raise ValueError(f"Model config for '{self.args.model_type}' not found in model_params.yaml")
 
         self.param_grid = model_config.get("grid_search", {})
+        if self.args.risk and "pos_class_weight" in self.param_grid:
+            self.param_grid["pos_class_weight"] = [1]  # risk mode: no class weights, only one value to search
         self.default_params = model_config.get(self.args.cohort, {})
         self.default_params = self._check_param_list(self.default_params, ["hid_dims"])
         

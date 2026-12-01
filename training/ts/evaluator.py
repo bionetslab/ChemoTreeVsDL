@@ -43,6 +43,7 @@ class EvaluatorTrain(Evaluator):
     def __init__(self, args, batcher):
         super().__init__(args, batcher)
         self.thresh = 0.5
+        self.last_preds = {}  # latest (labels, probabilities) per split, saved by the trainer
 
     def evaluate(self, model, split, train_step):
         self.args.logger.write(f"\nEvaluating on split = {split}")
@@ -70,6 +71,7 @@ class EvaluatorTrain(Evaluator):
         avg_loss = cum_loss / num_batches if num_batches else None
         
         true, pred = torch.cat(true).numpy(), torch.cat(pred).numpy()
+        self.last_preds[split] = (true.ravel(), pred.ravel())
         result = self._compute_classification_metrics(true, pred, avg_loss)
         
         self.args.logger.write(f"Result on {split} split at train step {train_step}: {format_dict(result)}")

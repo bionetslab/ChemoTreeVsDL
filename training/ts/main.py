@@ -26,6 +26,7 @@ parser.add_argument("--freeze", action="store_true", help="Freeze all except for
 parser.add_argument("--config_path", default=None)
 parser.add_argument("--split_seed", default=None)
 parser.add_argument("--fast", action="store_true", help="Disable determinism for faster computation")
+parser.add_argument("--risk", action="store_true", help="Risk mode: no class weights in the loss, batches stratified but not rebalanced")
                     
 args = parser.parse_args()
 
