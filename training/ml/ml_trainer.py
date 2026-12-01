@@ -15,6 +15,8 @@ from training.ml.ml_factory import MLModelFactory
 from training.ml.ml_evaluator import Loss
 import json
 from pathlib import Path
+import time
+from memory_profiler import memory_usage
         
 
 class MLTrainer:
@@ -29,6 +31,7 @@ class MLTrainer:
         self.grid_search = grid_search
         self.results_path = results_path
         self.cohort = cohort
+        self.tm_dict = []  # one row per fold: train/inference time [s] and peak memory [MiB]
         self.loss = Loss('cpu', True, True, True, True, True, True, True, True, True, True, True)
     
     def train_model(self, X_train: pd.DataFrame, Y_train: pd.Series, 
@@ -53,12 +56,14 @@ class MLTrainer:
                 model, X_train_processed, Y_train, subj_ids_train, fold
             )
         else:
-            model, best_params = self._train_direct(
+            model, best_params, tm_train_dict = self._train_direct(
                 model, X_train_processed, Y_train
             )
         
         # Evaluate model
-        eval_metrics = self._evaluate_model(model, X_test_processed, Y_test, X_train.columns, fold)
+        eval_metrics, tm_infer_dict = self._evaluate_model(model, X_test_processed, Y_test, X_train.columns, fold)
+        if not self.grid_search:  # time/memory only measured for direct training (no grid search)
+            self.tm_dict.append({"fold": fold, **tm_train_dict, **tm_infer_dict})
         
         return eval_metrics, best_params
     
@@ -134,10 +139,13 @@ class MLTrainer:
         """ Direct training with grid_search = False."""
         #print(f"[Direct Training] Using default parameters for model: {self.model_type}")
         
-        model.fit(X_train, Y_train)
+        start_time = time.time()
+        mem_usage, model = memory_usage((model.fit, (X_train, Y_train)), max_usage=True, retval=True)
+        train_time = time.time() - start_time
         model_params = model.get_params()
+        self.log(f"Training time: {train_time:.2f}s, Peak memory: {mem_usage:.2f} MiB")
         
-        return model, model_params
+        return model, model_params, {"train_time": train_time, "train_memory": mem_usage}
     
     def _save_inner_fold_results(self, grid_search, outer_fold):
         """Save inner fold parameter combinations and ROC scores for this outer fold."""
@@ -191,7 +199,10 @@ class MLTrainer:
     def _evaluate_model(self, model, X_test, Y_test, features, fold):
         """Evaluate model and save outputs/importance if applicable."""
         # === Predictions and Evaluation ===
-        prob = model.predict_proba(X_test)
+        start_time = time.time()
+        mem_usage, prob = memory_usage((model.predict_proba, (X_test,)), max_usage=True, retval=True)
+        infer_time = time.time() - start_time
+        self.log(f"Inference time: {infer_time:.2f}s, Peak memory: {mem_usage:.2f} MiB")
         
         # Different logit handling
         if hasattr(model, 'predict_log_proba'):
@@ -207,7 +218,7 @@ class MLTrainer:
         if self.model_type in ["random_forest","catboost"]:
             self.save_outputImp(Y_test, prob[:, 1], logits, model.feature_importances_, features, fold)
 
-        return eval_metrics
+        return eval_metrics, {"infer_time": infer_time, "infer_memory": mem_usage}
     
     def save_model(self, model, fold):
         """Save trained model."""

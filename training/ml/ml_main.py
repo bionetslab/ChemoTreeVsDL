@@ -273,6 +273,10 @@ class MLTrainingPipeline:
 
         # Save comprehensive results
         self.evaluator.save_results(self.model_type, self.paths.results, self._run_settings())
+        if self.trainer.tm_dict:
+            tm_path = self.paths.results / f"{self.model_type}_tm.csv"
+            pd.DataFrame(self.trainer.tm_dict).to_csv(tm_path, index=False)
+            self.log(f"Time and memory saved to {tm_path}")
 
 
 def main():
