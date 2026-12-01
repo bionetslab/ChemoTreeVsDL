@@ -218,12 +218,18 @@ class MLTrainer:
 
 
         self.save_model(model, fold)
+        self.save_test_predictions(Y_test, prob[:, 1], fold)
         # Save feature importance 
         if self.model_type in ["random_forest","catboost"]:
             self.save_outputImp(Y_test, prob[:, 1], logits, model.feature_importances_, features, fold)
 
         return eval_metrics, {"infer_time": infer_time, "infer_memory": mem_usage}
     
+    def save_test_predictions(self, labels, prob, fold):
+        """Save test labels and probabilities of all models (same columns as the TS pipeline: hadm_id, Labels, Prob)."""
+        output_df = pd.DataFrame({'hadm_id': np.asarray(labels.index), 'Labels': np.asarray(labels).astype(int), 'Prob': prob})
+        output_df.to_pickle(self._fold_dir(fold) / 'test_predictions.pkl')
+
     def save_model(self, model, fold):
         """Save trained model."""
         model_path = self._fold_dir(fold) / 'model.joblib'

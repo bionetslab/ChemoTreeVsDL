@@ -52,7 +52,7 @@ class TimeSeriesExtractor(BaseFeatureExtractor):
 
         data = labs[labs['hadm_id'].isin(hadm_ids)]
         demo = cohort.loc[hadm_ids, ['age', 'gender']]
-        y_df = cohort.loc[hadm_ids, 'label'].reset_index(drop=True)
+        y_df = cohort.loc[hadm_ids, 'label']  # index = hadm_id (saved with the test predictions)
 
         if feature_threshold:
             selected_features = pd.read_csv(TOP_FEATURES_PATH)['itemid'].tolist()
