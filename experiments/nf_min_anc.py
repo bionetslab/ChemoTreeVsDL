@@ -1,5 +1,7 @@
 """
 Label check for the neutropenic fever (NF) cohorts: minimum ANC during the NF event of each positive admission.
+ANC window (--window): followup (default) = from the index discharge to the discharge of the last NF readmission
+(all ANC of the cycle up to the end of the NF event); stay = only during the NF readmissions.
     MIMIC_DIR=/path/to/mimiciv/ python experiments/nf_min_anc.py --dataset MIMIC_IV
     UKER_DIR=/path/to/db python experiments/nf_min_anc.py --dataset UKEr
 """
@@ -62,7 +64,7 @@ def nf_readmissions(a, x, window):
     return sub[sub.NF == 1]
 
 
-def run(dataset):
+def run(dataset, anc_window='followup'):
     data_dir = SAVED_DATA_DIR / dataset
     prefix = 'mimic' if dataset == 'MIMIC_IV' else 'uker'
     cohort_name = f'{prefix}_cohort_NF_{DAYS}_days'
@@ -71,7 +73,7 @@ def run(dataset):
     if dataset == 'MIMIC_IV':
         cohort[['admittime', 'dischtime']] = cohort[['admittime', 'dischtime']].apply(pd.to_datetime)
     anc = labs[labs.itemid.isin(anc_itemids)]
-    print(f"\n===== {dataset}: {cohort_name}, {len(cohort)} admissions, {int(cohort.label.sum())} positive; "
+    print(f"\n===== {dataset}: {cohort_name}, {len(cohort)} admissions, {int(cohort.label.sum())} positive; window {anc_window}; "
           f"ANC itemids {anc_itemids}, {len(anc)} ANC values")
 
     adms_by_subj = dict(tuple(adms.groupby('subject_id')))
@@ -85,8 +87,10 @@ def run(dataset):
         values = []
         a = anc_by_subj.get(x.subject_id)
         if a is not None:
-            for r in nf.itertuples(index=False):
-                values.append(a.valuenum[(a.charttime >= r.admittime) & (a.charttime <= r.dischtime)].values)
+            # followup: index discharge -> end of the last NF readmission; stay: each NF readmission
+            spans = [(x.dischtime, nf.dischtime.max())] if anc_window == 'followup' else zip(nf.admittime, nf.dischtime)
+            for start, end in spans:
+                values.append(a.valuenum[(a.charttime >= start) & (a.charttime <= end)].values)
         values = np.concatenate(values) if values else np.array([])
         rows.append((x.hadm_id, values.min() if len(values) else np.nan, len(values)))
     if inconsistent:
@@ -106,19 +110,21 @@ def run(dataset):
     })
     out_dir = data_dir / 'label_checks'
     out_dir.mkdir(exist_ok=True)
-    out.to_csv(out_dir / f'{cohort_name}_min_anc.csv', index=False)
-    pd.DataFrame([stats]).to_csv(out_dir / f'{cohort_name}_min_anc_stats.csv', index=False)
+    out.to_csv(out_dir / f'{cohort_name}_min_anc_{anc_window}.csv', index=False)
+    pd.DataFrame([stats]).to_csv(out_dir / f'{cohort_name}_min_anc_{anc_window}_stats.csv', index=False)
     for k, v in stats.items():
         print(f"  {k:<18} {v:.2f}" if isinstance(v, float) else f"  {k:<18} {v}")
-    print(f"  (% of positives with ANC measured in the NF readmissions)\nSaved {out_dir / f'{cohort_name}_min_anc.csv'}")
+    print(f"  (% of positives with ANC in the window)\nSaved {out_dir / f'{cohort_name}_min_anc_{anc_window}.csv'}")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Minimum ANC during the NF event of positive NF admissions")
     parser.add_argument('--dataset', choices=['MIMIC_IV', 'UKEr', 'all'], default='all')
+    parser.add_argument('--window', choices=['followup', 'stay'], default='followup',
+                        help='followup: index discharge -> end of the NF readmission; stay: only the NF readmissions')
     args = parser.parse_args()
     for dataset in (['MIMIC_IV', 'UKEr'] if args.dataset == 'all' else [args.dataset]):
-        run(dataset)
+        run(dataset, args.window)
 
 
 if __name__ == "__main__":
