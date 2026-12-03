@@ -22,7 +22,9 @@ class Trainer:
         self.splits = batcher.splits
         self.test_bool = len(self.splits["test"]) != 0 # there is a test set (supervised)
         self.val_bool = len(self.splits["val"]) != 0 # there is a validation set (train w patience)
-        if not self.val_bool:
+        # fixed number of epochs (no early stopping): no validation set, or calib (val only predicted, for recalibration)
+        self.fixed_epochs = not self.val_bool or self.args.grid == "calib"
+        if self.fixed_epochs:
             self.args.max_epochs = int(ceil(self.args.mean_epochs)) - self.args.patience
             self.args.logger.write(f"Max epochs reset to: {self.args.max_epochs}")   
         self._setup_output()
@@ -125,22 +127,25 @@ class Trainer:
 
     def save_outputs(self):
         """Save test labels and probabilities of the best epoch (output_dict.pkl, as in the ML pipeline)."""
-        if self.args.cv_mode == "grid" or "test" not in self.best_preds:
+        if self.args.cv_mode == "grid":
             return
-        labels, prob = self.best_preds["test"]
-        hadm = np.asarray(self.args.ids["test"])
-        assert len(hadm) == len(prob), f"{len(hadm)} test ids vs {len(prob)} predictions"
-        output_df = pd.DataFrame({"hadm_id": hadm, "Labels": labels.astype(int), "Prob": prob})
-        out = os.path.join(self.output_dir, "output_dict.pkl")
-        with open(out, "wb") as fp:
-            pickle.dump(output_df, fp)
-        self.args.logger.write(f"Test labels and probabilities saved to {out}")
+        for split, fname in [("test", "output_dict.pkl"), ("val", "output_dict_val.pkl")]:  # val: calib runs
+            if split not in self.best_preds:
+                continue
+            labels, prob = self.best_preds[split]
+            hadm = np.asarray(self.args.ids[split])
+            assert len(hadm) == len(prob), f"{len(hadm)} {split} ids vs {len(prob)} predictions"
+            output_df = pd.DataFrame({"hadm_id": hadm, "Labels": labels.astype(int), "Prob": prob})
+            out = os.path.join(self.output_dir, fname)
+            with open(out, "wb") as fp:
+                pickle.dump(output_df, fp)
+            self.args.logger.write(f"{split} labels and probabilities saved to {out}")
 
 
     def collect_final_results(self):
         
         # if model not trained with patience - save last model
-        if not self.val_bool:
+        if self.fixed_epochs:
             self.args.logger.write('\nSaving ckpt at ' + self.model_path_best)
             torch.save(self.model.state_dict(), self.model_path_best)
 
@@ -256,7 +261,7 @@ class Trainer:
         test_res = self.evaluator.evaluate(self.model, 'test', train_step=step) if self.test_bool else None
 
         # If training with patience
-        if self.val_bool:
+        if self.val_bool and not self.fixed_epochs:
             # Record current loss
             self.val_losses_per_epoch.append(val_res['loss'])
             # Determine current validation metric
@@ -272,7 +277,8 @@ class Trainer:
         # Last results are always the best
         else:
             self.best_model = self.model
-            self.best_test_res = test_res 
+            self.best_val_res = val_res  # calib: val predicted at the last epoch
+            self.best_test_res = test_res
             self.best_preds = dict(getattr(self.evaluator, "last_preds", {}))
             self.tracker.update_train_total()             
                             

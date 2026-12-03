@@ -47,7 +47,7 @@ for cohort in $cohorts; do
 
     # TS models
     for model in $ts_models; do
-        for fold in 0 1 2 3 4; do
+        for fold in ${FOLDS:-0 1 2 3 4}; do   # FOLDS="2" runs one outer fold (used by the Slurm array)
             python -m training.ts.main \
                 --dataset $dataset \
                 --cohort $cohort \

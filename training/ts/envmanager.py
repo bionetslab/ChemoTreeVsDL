@@ -241,8 +241,11 @@ class EnvManager:
     
     def compute_best_params(self):
 
-        # check if file exist and read
-        grid_file = Path(self.args.paths["output_path"]) / "grid_results.csv"
+        # check if file exist and read (calib: grid results of the nested run of the same fold)
+        grid_dir = Path(self.args.paths["output_path"])
+        if self.args.grid == "calib":
+            grid_dir = grid_dir.parent / "grid_nested"
+        grid_file = grid_dir / "grid_results.csv"
         if not grid_file.exists():
             raise FileNotFoundError(f"Grid results file not found: {grid_file}") 
         grid_res = pd.read_csv(grid_file)    
@@ -355,10 +358,19 @@ class EnvManager:
             self.set_ids(mode="final")
             self.train()
             
+        # REFIT FOR RECALIBRATION: best config and epochs of the nested run (same prefix and fold), trained on the
+        # train split only for the same fixed number of epochs (no early stopping); val and test predictions saved
+        elif self.args.grid == "calib":
+
+            self.get_param_grid_list()
+            self.set_model_params(mode="best")
+            self.set_ids(mode="default")
+            self.train()
+
         else:
             raise ValueError(
                 f"Invalid value for --grid: {self.args.grid}. "
-                "Expected one of: 'nested', 'simple', 'none', 'best', 'best_epochs'"
+                "Expected one of: 'nested', 'simple', 'none', 'best', 'best_epochs', 'calib'"
             )
 
             
