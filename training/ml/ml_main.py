@@ -38,7 +38,8 @@ class MLTrainingPipeline:
                  prefix: str = '',
                  random_seed: int = None,
                  action: str = 'train',
-                 risk: bool = False):
+                 risk: bool = False,
+                 label: str = 'label'):
         
         # Store configuration
         self.target_cohort = target_cohort
@@ -57,6 +58,7 @@ class MLTrainingPipeline:
         self.prefix = prefix
         self.random_seed = random_seed
         self.risk = risk
+        self.label = label
         
         # Build paths
         base = Path(self.saved_data_path)
@@ -97,7 +99,8 @@ class MLTrainingPipeline:
             feat_type=self.feat_type,
             agg_interval=self.agg_interval,
             days_before_discharge=self.days_before_discharge,
-            logger=self.logger
+            logger=self.logger,
+            label=self.label
         )
 
         self.trainer = MLTrainer(
@@ -223,6 +226,8 @@ class MLTrainingPipeline:
 
     def prepare_ml_matrices(self):
         """Build feature matrices for all folds."""
+        if self.label != 'label':
+            raise ValueError("prepare_ml_matrices saves the default label only; runs with --label rebuild the matrices in memory")
         config_path = self.paths.training / "config.json"
         config_path.unlink(missing_ok=True)  # matrices are invalid until all folds are rebuilt
         for fold in range(self.num_folds):
@@ -314,6 +319,8 @@ def main():
                        help='CV split seed for multi-seed training (uses multi_seed_training/folds/<cohort>/seed_<n>)')
     parser.add_argument('--risk', action='store_true',
                        help='Risk mode: no class weights in the loss and no oversampling')
+    parser.add_argument('--label', type=str, default='label',
+                       help='Target column of the cohort file')
     parser.add_argument('--action', type=str, default='train', 
                        choices=['prepare_ml_matrices', 'train'],
                        help='Action to perform: prepare_ml_matrices or train')
@@ -344,7 +351,8 @@ def main():
         prefix=args.prefix,
         random_seed=args.split_seed,
         action=args.action,
-        risk=args.risk
+        risk=args.risk,
+        label=args.label
     )
 
     # Log the full command-line configuration and resolved paths

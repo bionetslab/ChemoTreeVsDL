@@ -191,12 +191,12 @@ class EnvManager:
         dev_adms = (
             cohort_file[cohort_file["hadm_id"].isin(outer_dev_ids)]
             .set_index("hadm_id").loc[outer_dev_ids]
-            .reset_index()[["hadm_id","subject_id","label"]]
+            .reset_index()[["hadm_id","subject_id",self.args.label]]
         )
 
         sgkf = StratifiedGroupKFold(n_splits=num_inner_folds, shuffle=True, random_state=self.args.seed)
         groups = dev_adms["subject_id"].values
-        labels = dev_adms["label"].values
+        labels = dev_adms[self.args.label].values
         admids = dev_adms["hadm_id"].values
 
         inner_splits = []

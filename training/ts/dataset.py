@@ -111,13 +111,13 @@ class TimeSeriesDataset:
     def get_target(self):
         if self.args.train_mode != "pretrain":
             # only compute target in supervised settings
-            tg = self.cohort[['hadm_id', 'label']]
+            tg = self.cohort[['hadm_id', self.args.label]]
             tg = tg.loc[tg.hadm_id.isin(self.args.ids["sup_ids"])]
             tg['ts_ind'] = tg['hadm_id'].map(self.ts_id_to_ind)
             tg.sort_values('ts_ind', inplace=True)
 
             # save target     
-            self.y = np.array(tg['label'])
+            self.y = np.array(tg[self.args.label])
 
             # compute class weight
             train_pos_freq = safe_pos_freq(self.y[self.splits['train']])

@@ -33,6 +33,7 @@ def main():
     parser.add_argument('--source_prefix', type=str, default='full_run_risk', help='nested-CV run with the best models')
     parser.add_argument('--prefix', type=str, default=None, help='output run (default: <source_prefix>_calib)')
     parser.add_argument('--num_folds', type=int, default=5)
+    parser.add_argument('--label', type=str, default='label', help='Target column of the cohort file')
     args = parser.parse_args()
     args.prefix = args.prefix or f"{args.source_prefix}_calib"
 
@@ -41,7 +42,7 @@ def main():
         feature_combination_method='concatenate', oversampling_method='none',
         feature_selection_boolen=args.feature_selection, training_data_type=['LAB', 'DEMO'],
         load_training_data_boolen=args.load_data, grid_search_boolen=False, num_folds=args.num_folds,
-        prefix=args.prefix, risk=True)
+        prefix=args.prefix, risk=True, label=args.label)
     log, trainer = pipeline.log, pipeline.trainer
     source = pipeline.paths.results.parent / args.source_prefix
     log(f"Refit for recalibration: best models from {source}, train split only, val + test predictions saved")

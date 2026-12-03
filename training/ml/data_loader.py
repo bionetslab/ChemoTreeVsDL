@@ -30,7 +30,8 @@ class DataLoader:
                  feat_type: str = 'VMD',
                  agg_interval: int = 24,
                  days_before_discharge: int = 14,
-                 logger: Optional[Logger] = None):
+                 logger: Optional[Logger] = None,
+                 label: str = 'label'):
         """
         Initialize the data loader.
         
@@ -59,6 +60,7 @@ class DataLoader:
         self.log = self.logger.write
         self.labs = None
         self.cohort = None
+        self.label = label
 
         self.feature_extractor_type = 'timeseries'
         
@@ -77,7 +79,8 @@ class DataLoader:
         Returns:
             Tuple of (X_train, Y_train, X_test, Y_test, X_val, Y_val, subj_ids_train)
         """
-        if load_training_data_boolen:
+        # other target column: matrices always rebuilt (in memory, not saved)
+        if load_training_data_boolen and self.label == 'label':
             return self._load_pre_saved_data(fold)
         else:
             return self._extract_and_process_data(fold)
@@ -110,7 +113,8 @@ class DataLoader:
             labs['bin'] = labs['minute'] // (60 * self.agg_interval)
             labs = labs[labs['bin'] >= 0]
             self.labs = labs.groupby(['hadm_id', 'itemid', 'bin'])['value'].mean().reset_index()
-            self.cohort = pd.read_csv(extractor.cohort_path, usecols=['hadm_id', 'age', 'gender', 'label']).set_index('hadm_id')
+            self.cohort = (pd.read_csv(extractor.cohort_path, usecols=['hadm_id', 'age', 'gender', self.label])
+                           .rename(columns={self.label: 'label'}).set_index('hadm_id'))
 
     def _extract_and_process_data(self, fold: int) -> Tuple:
         """Extract and process fresh data from folds."""
@@ -148,8 +152,9 @@ class DataLoader:
         if "DEMO" in self.training_data_type:
             X_train, X_test, X_val = fit_transform_gender(X_train, X_test, X_val)
 
-        # Save processed data AFTER all transformations
-        self._save_processed_data(X_train, Y_train, X_test, Y_test, X_val, Y_val, subj_ids_train, subj_ids_val, fold)
+        # Save processed data AFTER all transformations (default label only: saved matrices hold the default label)
+        if self.label == 'label':
+            self._save_processed_data(X_train, Y_train, X_test, Y_test, X_val, Y_val, subj_ids_train, subj_ids_val, fold)
         
         return X_train, Y_train, X_test, Y_test, X_val, Y_val, subj_ids_train, subj_ids_val
     
