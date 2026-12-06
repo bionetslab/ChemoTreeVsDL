@@ -1,7 +1,10 @@
 """
 Label check for the neutropenic fever (NF) cohorts: minimum ANC during the NF event of each positive admission.
-ANC window (--window): followup (default) = from the index discharge to the discharge of the last NF readmission
-(all ANC of the cycle up to the end of the NF event); stay = only during the NF readmissions.
+ANC window (--window):
+    stay      only during the qualifying NF readmissions
+    followup  (default) from the index discharge to the discharge of the last qualifying NF readmission
+    full      the whole outcome window: from the index discharge to 30 days later or the next chemo admission, whichever first
+    all       the three above
     MIMIC_DIR=/path/to/mimiciv/ python experiments/nf_min_anc.py --dataset MIMIC_IV
     UKER_DIR=/path/to/db python experiments/nf_min_anc.py --dataset UKEr
 """
@@ -64,6 +67,13 @@ def nf_readmissions(a, x, window):
     return sub[sub.NF == 1]
 
 
+def next_chemo_or_end(a, x, window, days):
+    """End of the outcome window of x: index discharge + 30 days, or the admission of the next chemo if earlier."""
+    sub = window(a, x)
+    end = x.dischtime + days
+    return min(end, sub.loc[sub.chemo == 1, 'admittime'].min()) if (sub.chemo == 1).any() else end
+
+
 def run(dataset, anc_window='followup'):
     data_dir = SAVED_DATA_DIR / dataset
     prefix = 'mimic' if dataset == 'MIMIC_IV' else 'uker'
@@ -72,6 +82,7 @@ def run(dataset, anc_window='followup'):
     adms, labs, anc_itemids, window = (load_mimic if dataset == 'MIMIC_IV' else load_uker)(data_dir)
     if dataset == 'MIMIC_IV':
         cohort[['admittime', 'dischtime']] = cohort[['admittime', 'dischtime']].apply(pd.to_datetime)
+    days = pd.Timedelta(days=DAYS) if dataset == 'MIMIC_IV' else DAYS
     anc = labs[labs.itemid.isin(anc_itemids)]
     print(f"\n===== {dataset}: {cohort_name}, {len(cohort)} admissions, {int(cohort.label.sum())} positive; window {anc_window}; "
           f"ANC itemids {anc_itemids}, {len(anc)} ANC values")
@@ -87,8 +98,12 @@ def run(dataset, anc_window='followup'):
         values = []
         a = anc_by_subj.get(x.subject_id)
         if a is not None:
-            # followup: index discharge -> end of the last NF readmission; stay: each NF readmission
-            spans = [(x.dischtime, nf.dischtime.max())] if anc_window == 'followup' else zip(nf.admittime, nf.dischtime)
+            if anc_window == 'stay':  # each qualifying NF readmission
+                spans = zip(nf.admittime, nf.dischtime)
+            elif anc_window == 'followup':  # index discharge -> end of the last qualifying NF readmission
+                spans = [(x.dischtime, nf.dischtime.max())]
+            else:  # full: index discharge -> 30 days later or the next chemo admission
+                spans = [(x.dischtime, next_chemo_or_end(adms_by_subj[x.subject_id], x, window, days))]
             for start, end in spans:
                 values.append(a.valuenum[(a.charttime >= start) & (a.charttime <= end)].values)
         values = np.concatenate(values) if values else np.array([])
@@ -120,11 +135,13 @@ def run(dataset, anc_window='followup'):
 def main():
     parser = argparse.ArgumentParser(description="Minimum ANC during the NF event of positive NF admissions")
     parser.add_argument('--dataset', choices=['MIMIC_IV', 'UKEr', 'all'], default='all')
-    parser.add_argument('--window', choices=['followup', 'stay'], default='followup',
-                        help='followup: index discharge -> end of the NF readmission; stay: only the NF readmissions')
+    parser.add_argument('--window', choices=['stay', 'followup', 'full', 'all'], default='followup',
+                        help='stay: qualifying NF readmissions; followup: index discharge -> end of the last one; '
+                             'full: index discharge -> 30 days or next chemo admission; all: the three')
     args = parser.parse_args()
     for dataset in (['MIMIC_IV', 'UKEr'] if args.dataset == 'all' else [args.dataset]):
-        run(dataset, args.window)
+        for w in (['stay', 'followup', 'full'] if args.window == 'all' else [args.window]):
+            run(dataset, w)
 
 
 if __name__ == "__main__":
