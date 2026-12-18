@@ -6,7 +6,7 @@ Shown as a dominance matrix: number of cohorts (0-4) in which the row model is s
 (adjusted p < 0.05) than the column model.
 
 Needs:  bash experiments/exp_multi_seed.sh, and the default folds saved_data/<dataset>/folds/<cohort>/fold_0.pkl (n_train, n_test)
-Usage:  python -m plots.fig2_nb_ttest
+Usage:  python -m plots.figS1_nb_ttest
 Output: saved_data/figures/figS1_nb_ttest.pdf
 """
 import pickle
