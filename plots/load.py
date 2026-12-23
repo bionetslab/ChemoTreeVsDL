@@ -113,6 +113,11 @@ def missing_text():
     return "\n".join(f"  {Path(p).relative_to(root) if Path(p).is_relative_to(root) else p}" for p in _missing)
 
 
+def note_missing(path):
+    """Register a result file that was expected but is not there (listed by report_missing())."""
+    _missing.append(path)
+
+
 def report_missing():
     if _missing:
         print(f"\n{len(_missing)} result files missing (skipped):\n" + missing_text())

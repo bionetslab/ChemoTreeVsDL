@@ -3,7 +3,8 @@ Label check for the neutropenic fever (NF) cohorts: minimum ANC during the NF ev
 ANC window (--window):
     stay      only during the qualifying NF readmissions
     followup  (default) from the index discharge to the discharge of the last qualifying NF readmission
-    full      the whole outcome window: from the index discharge to 30 days later or the next chemo admission, whichever first
+    full      the whole outcome window: from the index discharge to 30 days later or the next chemo admission,
+              whichever first; the end is exclusive, so measurements on the day of that admission are left out
     all       the three above
     MIMIC_DIR=/path/to/mimiciv/ python experiments/nf_min_anc.py --dataset MIMIC_IV
     UKER_DIR=/path/to/db python experiments/nf_min_anc.py --dataset UKEr
@@ -98,14 +99,17 @@ def run(dataset, anc_window='followup'):
         values = []
         a = anc_by_subj.get(x.subject_id)
         if a is not None:
+            # closed: the span ends on a discharge day, which belongs to the stay; open: it ends where the
+            # next cycle starts, and a count drawn that day reflects the recovery before it, not the NF event
             if anc_window == 'stay':  # each qualifying NF readmission
-                spans = zip(nf.admittime, nf.dischtime)
+                spans = [(s, e, True) for s, e in zip(nf.admittime, nf.dischtime)]
             elif anc_window == 'followup':  # index discharge -> end of the last qualifying NF readmission
-                spans = [(x.dischtime, nf.dischtime.max())]
-            else:  # full: index discharge -> 30 days later or the next chemo admission
-                spans = [(x.dischtime, next_chemo_or_end(adms_by_subj[x.subject_id], x, window, days))]
-            for start, end in spans:
-                values.append(a.valuenum[(a.charttime >= start) & (a.charttime <= end)].values)
+                spans = [(x.dischtime, nf.dischtime.max(), True)]
+            else:  # full: index discharge -> 30 days later or the next chemo admission (exclusive)
+                spans = [(x.dischtime, next_chemo_or_end(adms_by_subj[x.subject_id], x, window, days), False)]
+            for start, end, closed in spans:
+                before_end = (a.charttime <= end) if closed else (a.charttime < end)
+                values.append(a.valuenum[(a.charttime >= start) & before_end].values)
         values = np.concatenate(values) if values else np.array([])
         rows.append((x.hadm_id, values.min() if len(values) else np.nan, len(values)))
     if inconsistent:

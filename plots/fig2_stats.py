@@ -1,10 +1,16 @@
-"""Fig. 2: pairwise one-sided Wilcoxon tests with Benjamini-Hochberg correction between all models,
-on 5 CV split seeds x 5 folds x 4 cohorts (multi-seed run, best parameters, VMD features, 24h bins).
-Ported as is from analyse_results.ipynb.
+"""Fig. 2: pairwise two-sided Wilcoxon signed-rank tests with Benjamini-Hochberg correction between
+all models, on 5 CV split seeds x 5 folds x 4 cohorts (multi-seed run, best parameters, VMD features,
+24h bins).
+
+Each pair is tested in both directions with alternative="greater", and BH is applied over all
+13 * 12 = 156 directed tests. This is equivalent to BH over the 78 two-sided p-values, because the
+m/k factor of the BH step-up absorbs the factor 2 between one- and two-sided p-values. Cell [i, j]
+is therefore the adjusted two-sided p-value of the pair, shown only in the direction in which the
+row model is better; the opposite direction stays at 1.
 
 Needs:  bash experiments/exp_multi_seed.sh
 Usage:  python -m plots.fig2_stats
-Output: saved_data/figures/wilcoxon_onesided_asimmetric.pdf
+Output: saved_data/figures/fig2_wilcoxon.pdf
 """
 import matplotlib
 matplotlib.use("Agg")
@@ -40,11 +46,12 @@ def make_p_val_cmap():
     return cmap, norm
 
 
-def compute_one_sided_p_vals(pivot, correction=True):
+def compute_p_vals(pivot, correction=True):
     """
-    Compute pairwise one-sided Wilcoxon tests.
-    Returns a matrix where p_ij is the p-value for H0: row <= column
-    (i.e., row better than column).
+    Compute pairwise Wilcoxon signed-rank tests.
+    Returns a matrix where p_ij is the adjusted p-value for H1: row better than column.
+    All 156 directed tests are corrected together, which is equivalent to Benjamini-Hochberg
+    correction over the 78 two-sided p-values.
     """
     models = pivot.columns
     n_models = len(models)
@@ -52,37 +59,23 @@ def compute_one_sided_p_vals(pivot, correction=True):
     # Initialize matrix
     p_matrix = np.ones((n_models, n_models))
 
-    # Store raw p-values for correction
+    # Collect the directed p-values
     p_values = []
     indices = []
 
     for i, m1 in enumerate(models):
         for j, m2 in enumerate(models):
             if i != j:
-                # Compute Wilcoxon signed-rank test
-                stat, p_two_sided = wilcoxon(pivot[m1], pivot[m2], alternative="greater")
-
-                # Determine direction: row better than column
-                diff = pivot[m1] - pivot[m2]
-                n_positive = np.sum(diff > 0)
-
-                # One-sided p-value
-                if n_positive >= len(diff)/2:
-                    p_one_sided = p_two_sided / 2
-                else:
-                    p_one_sided = 1 - p_two_sided / 2
-
-                p_matrix[i, j] = p_one_sided
-                if i < j:
-                    p_values.append(p_one_sided)
-                    indices.append((i, j))
+                # One-sided Wilcoxon signed-rank test, H1: m1 > m2
+                p_values.append(wilcoxon(pivot[m1], pivot[m2], alternative="greater").pvalue)
+                indices.append((i, j))
 
     # Apply FDR correction if needed
     if correction and p_values:
-        _, p_corrected, _, _ = multipletests(p_values, method='fdr_bh')
-        for k, (i, j) in enumerate(indices):
-            p_matrix[i, j] = p_corrected[k]
-            p_matrix[j, i] = 1 - p_corrected[k]  # opposite direction
+        p_values = multipletests(p_values, method="fdr_bh")[1]
+
+    for (i, j), p in zip(indices, p_values):
+        p_matrix[i, j] = p
 
     return p_matrix
 
@@ -121,7 +114,7 @@ def main():
         models_ordered_dict[sel_metric] = models_ordered
         # comparison per cohort
         pivot = combined_df.pivot(index=["cohort", "Seed", "Fold"], columns="Model", values=sel_metric)[models_ordered]
-        p_matrix = compute_one_sided_p_vals(pivot, correction=True)
+        p_matrix = compute_p_vals(pivot, correction=True)
         all_metric_p_matrices[sel_metric] = p_matrix
 
     plt.rcParams.update({
@@ -165,7 +158,7 @@ def main():
         cbar.ax.tick_params(labelsize=10)
 
     plt.tight_layout()
-    save(plt, "wilcoxon_onesided_asimmetric")
+    save(plt, "fig2_wilcoxon")
     plt.close()
     report_missing()
 

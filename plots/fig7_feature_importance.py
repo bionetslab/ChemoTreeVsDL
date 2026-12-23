@@ -1,11 +1,11 @@
-"""Fig. 6 and Fig. S2-S4: CatBoost feature importance (PredictionValuesChange) averaged over the 5 outer folds,
+"""Fig. 7 and Fig. S5-S7: CatBoost feature importance (PredictionValuesChange) averaged over the 5 outer folds,
 VMD features, 24h bins: top 20 features, importance summed per lab test, per time bin and per V/M/D.
 Ported as is from analyse_feature_importance.ipynb, one set of plots per cohort.
 
 Needs:  bash experiments/exp_full_run.sh all catboost
         MIMIC_DIR (MIMIC-IV, for d_labitems) and UKER_DIR (UKEr database, for the loinc table) set in the environment,
         and supporting_files/Loinc.csv (from loinc.org, for the LOINC names)
-Usage:  python -m plots.fig6_feature_importance [--cohort <cohort>]
+Usage:  python -m plots.fig7_feature_importance [--cohort <cohort>]
 Output: saved_data/figures/feature_importance/<cohort>/{feature_importance_plot,clinical_labels_distribution,
         bin_distribution,vmd_type_distribution}_new.pdf
 """

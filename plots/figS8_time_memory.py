@@ -1,4 +1,4 @@
-"""Fig. S5: number of parameters, peak memory and time for training and inference, summed over the 5 folds,
+"""Fig. S8: number of parameters, peak memory and time for training and inference, summed over the 5 folds,
 non-temporal models on CPU and TS models on GPU, best parameters, VMD features, 24h bins.
 Ported as is from analyse_results.ipynb.
 
@@ -6,7 +6,7 @@ Needs:  TS: training.ts.main with --grid best --config_path experiments/configs/
             --prefix tm_gpu (and tm_cpu); there is no experiment script for this yet.
         ML: <model>_tm.csv files with columns fold, train time, train peak memory, inference time, inference peak memory.
             The code that wrote them in the old pipeline has not been found yet, so ML models are skipped if missing.
-Usage:  python -m plots.figS5_time_memory
+Usage:  python -m plots.figS8_time_memory
 Output: saved_data/figures/time_memory_log.pdf
 """
 import colorsys

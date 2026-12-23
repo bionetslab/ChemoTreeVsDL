@@ -1,11 +1,13 @@
-"""Fig. 2 alternative: pairwise one-sided Nadeau-Bengio corrected resampled t-tests with Benjamini-Hochberg correction,
-per cohort on 5 CV split seeds x 5 folds (multi-seed run, best parameters, VMD features, 24h bins).
-Shown as a dominance matrix: number of cohorts in which the row model is significantly better (p < 0.05) than the column model.
-Ported as is from analyse_results.ipynb. Not in the published paper (reviewers R2.8 / R3.5).
+"""Fig. S1: pairwise two-sided Nadeau-Bengio corrected resampled t-tests with Benjamini-Hochberg
+correction, per cohort on 5 CV split seeds x 5 folds (multi-seed run, best parameters, VMD features,
+24h bins). The test accounts for the dependence between CV estimates that the Wilcoxon test of
+Fig. 2 ignores.
+Shown as a dominance matrix: number of cohorts (0-4) in which the row model is significantly better
+(adjusted p < 0.05) than the column model.
 
 Needs:  bash experiments/exp_multi_seed.sh, and the default folds saved_data/<dataset>/folds/<cohort>/fold_0.pkl (n_train, n_test)
-Usage:  python -m plots.fig2_nb_ttest
-Output: saved_data/figures/nb_ttest2.pdf
+Usage:  python -m plots.figS1_nb_ttest
+Output: saved_data/figures/figS1_nb_ttest.pdf
 """
 import pickle
 
@@ -30,7 +32,7 @@ def nadeau_bengio_ttest(a, b, n_train, n_test):
     mean_diff = diff.mean()
     corrected_std = np.sqrt(np.var(diff, ddof=1) * (1/k + n_test / n_train))
     t_stat = mean_diff / corrected_std
-    p_val = t.sf(t_stat, k-1)  # one-sided
+    p_val = 2 * t.sf(abs(t_stat), k-1)  # two-sided
     return p_val
 
 
@@ -46,11 +48,8 @@ def compute_p_vals_nb_ttest(pivot, n_train_test, correction=True):
         for j in range(i+1, n_models):
             a = pivot.iloc[:, i].values
             b = pivot.iloc[:, j].values
-            # Always test the model with higher mean against the lower
-            if a.mean() >= b.mean():
-                p_values.append(nadeau_bengio_ttest(a, b, n_train, n_test))
-            else:
-                p_values.append(nadeau_bengio_ttest(b, a, n_train, n_test))
+            # Two-sided, so the order of the two models does not matter
+            p_values.append(nadeau_bengio_ttest(a, b, n_train, n_test))
 
     if correction:
         _, p_corrected, _, _ = multipletests(p_values, method='fdr_bh')
@@ -138,6 +137,8 @@ def main():
             annot=True,
             fmt="d",
             cmap=cmap,
+            vmin=0,
+            vmax=len(run_cohorts),
             ax=ax,
             square=True,
             cbar=False
@@ -151,7 +152,7 @@ def main():
         ax.set_yticklabels(ax.get_yticklabels(), rotation=0, ha="right")
 
     plt.tight_layout()
-    save(plt, "nb_ttest2")
+    save(plt, "figS1_nb_ttest")
     plt.close()
     report_missing()
 
